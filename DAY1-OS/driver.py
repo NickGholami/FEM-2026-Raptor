@@ -16,7 +16,7 @@ from src.fea import Fea
 #     'group18v2.m',
 # ]
 
-input_files = ["my_mesh.m"]
+input_files = ["Assignment1_Exercise1.m"]
 
 # Perform FEA on each input file in turn
 for input_file in input_files:

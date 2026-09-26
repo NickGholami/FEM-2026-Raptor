@@ -59,11 +59,11 @@ IX = [
 15	13	1
 12	14	1
 ];
-% Element properties: Young's modulus, area
+// % Element properties: Young's modulus, area
 mprop = [
 70000000000	0.0002
 ];
-% Nodal diplacements: node_id, degree of freedom (1 - x, 2 - y), displacement
+// % Nodal diplacements: node_id, degree of freedom (1 - x, 2 - y), displacement
 bound = [
 10	2	0
 10	1	0
