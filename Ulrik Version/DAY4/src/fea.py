@@ -4,8 +4,6 @@ import scipy.sparse      as sps
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 import re
-from time import perf_counter
-
 from src.plotsupports    import plotsupports
 from src.plotloads       import plotloads
 
@@ -41,78 +39,105 @@ class Fea:
         strain = np.zeros((ne,1))
         stress = np.zeros((ne,1))
         # Topology Settings:
-        max_iopt = 1000
+        max_iopt = 100
         epsilon = 1e-6
-        p = 1.5 # Penalization exponent
+        p_values = [1, 1.1, 1.2, 1.3, 1.4, 1.5] # Penalization exponent
+
         # Volume and densities
         V = np.zeros((ne, 1))
         V_initial, V = compute_volume(X, IX, ne, mprop, V)
         V_s = 10
         vol_frac = V_s / V_initial
 
-        print(f'Initial Volume: {V_initial}')
+        print(f'Ground structure Volume: {V_initial}')
         print(f'Maximum Volume: {V_s}')
-        rho = np.ones((ne, 1)) * vol_frac
-        # Initialize load and obejctive function
+        rho_start = np.ones((ne, 1)) * vol_frac
+
+        # # Random start design, vary seed from 1-5
+        # rng = np.random.default_rng(seed=5)
+        # w = rng.uniform(0.5, 1.5, size=(ne, 1))
+        # rho_start = w * V_s / (w.T @ V).item()
+        # print(f"Starting Volume: {(rho_start.T @ V).item():.2f}")
+
+        # Initialize load
         P_ext = buildload(X, np.zeros((neqn, 1)), loads)
-        f_history = []
+        results = [] # For results
 
-        # Topology Loop:
-        for iteration in range(max_iopt):
-            # Set rho_old = rho
-            rho_old = rho
-            # Solve K D = P                             
-            # Kmatr = sps.csc_matrix((neqn, neqn)) # Den er langsom, lil er hurtigere
-            Kmatr = sps.lil_matrix((neqn, neqn))
-            Kmatr = buildstiff(X, IX, ne, mprop, Kmatr, rho, p)
-            Kmatr, P = enforce(X, Kmatr, P_ext.copy(), bound)
-            D = solve_displacements(Kmatr, P)                       
-            # Calculate gradients
-            nabla_f, SED = recover(mprop, X, IX, D, ne, rho, p, V)
-            nabla_g = V
-            # Save objective function: compliance
-            f_history.append((D.T @ P).item())
-            # Find rho by bi-section method
-            rho = bisect(rho_old, V_s, nabla_f, nabla_g)
-            # If ||rho_old - rho|| < epsilon ||rho|| break
-            print(f'Iteration Number: {iteration+1}')
-            if np.linalg.norm(rho_old - rho) <= epsilon * np.linalg.norm(rho):
-                print(f"Convergence tolerance satisfied: {iteration + 1} iteration")
-                break
-        else:
-            print("Maximum number of iterations reached before convergence")
+        # Loop over penalization values:
+        # rho = rho_start.copy() # If continuation of p
+        for p in p_values:
+            rho = rho_start.copy() # If no continuation of p
+            f_history = []
+            # Topology Loop:
+            for iteration in range(max_iopt):
+                # Set rho_old = rho
+                rho_old = rho
+                # Solve K D = P                             
+                Kmatr = sps.lil_matrix((neqn, neqn))
+                Kmatr = buildstiff(X, IX, ne, mprop, Kmatr, rho, p)
+                Kmatr, P = enforce(X, Kmatr, P_ext.copy(), bound)
+                D = solve_displacements(Kmatr, P)                       
+                # Calculate gradients
+                nabla_f, SED = recover(mprop, X, IX, D, ne, rho, p, V)
+                nabla_g = V
+                # Save objective function: compliance
+                f_history.append((D.T @ P).item())
+                # Find rho by bi-section method
+                rho = bisect(rho_old, V_s, nabla_f, nabla_g)
+                # If ||rho_old - rho|| < epsilon ||rho|| break
+                if np.linalg.norm(rho_old - rho) <= epsilon * np.linalg.norm(rho):
+                    print(f"Convergence tolerance satisfied: {iteration + 1} iteration")
+                    break
+            else:
+                print("Maximum number of iterations reached before convergence")
 
-        # Calculate final iteration stress strains:
-        strain, stress = recover_stress_strain(mprop, X, IX, D, ne, strain, stress)
+            # Post evaluation at p = 1 to find unpenalized compliance
+            K_final = sps.lil_matrix((neqn, neqn))
+            K_final = buildstiff(X, IX, ne, mprop, K_final, rho, p = 1)
+            K_final, P_final = enforce(X, K_final, P_ext.copy(), bound)
+            D = solve_displacements(K_final, P_final)
+            C_final = (D.T @ P_final).item()
 
-        # Plot deformed optimized structure:
-        PlotStructure_topo(X, IX, ne, neqn, bound, loads, D, stress, rho)
+            # Calculate final iteration stress strains:
+            stress, strain = recover_stress_strain(mprop, X, IX, D, ne, strain, stress)
 
-        # Convergence plot
-        plt.figure(2)
-        plt.clf()
-        plt.plot(range(1, len(f_history) + 1), f_history,label = (
-                 f"Initial compliance: {f_history[0]:.3e} \n"
-                 f"Final compliance: {f_history[-1]:.3e} \n"
-                 f"Volume constraint satisfied: {(rho.T @ V).item() <= V_s * (1 + 1e-5) } "))
-        plt.legend(loc ="upper right")
-        
-        plt.title("Convergence Plot")
-        plt.xlabel("Optimization iteration")
-        plt.ylabel("Compliance")
-        plt.grid(True)
-        plt.show()
+            # Plot deformed optimized structure:
+            PlotStructure_topo(X, IX, ne, neqn, bound, loads, D, stress, rho, p, C_final, V)
 
-        # Print statements:
-        # print(f'Displacements: \n {D}')
-        # print(f'rho: \n {rho}')
-        # print(f'Strain Energy Density: \n {SED}')
-        print(f"Initial compliance: {f_history[0]:.3e}")
-        print(f"Final compliance: {f_history[-1]:.3e}")
-        print(f"Final Volume: {(rho.T @ V).item():3e}")
-        print(f"Allowed Volume: {V_s:3e}")
+            # Convergence plot
+            plt.figure(2)
+            plt.clf()
+            plt.plot(range(1, len(f_history) + 1), f_history,label = (
+                    f"Initial compliance: {f_history[0]:.3e} \n"
+                    f"Final compliance: {f_history[-1]:.3e} \n"
+                    f"Volume constraint satisfied: {(rho.T @ V).item() <= V_s * (1 + 1e-5) } "))
+            plt.legend(loc ="upper right")
+            
+            plt.title(f"Convergence Plot for p = {p:.2f}")
+            plt.xlabel("Optimization iteration")
+            plt.ylabel("Compliance")
+            plt.grid(True)
+            plt.show()
 
-# %%
+            # Print Statements
+            print(f"Initial compliance: {f_history[0]:.3e}")
+            print(f"Final compliance: {f_history[-1]:.3e}")
+            print(f"Final compliance without penalized stiffness: {C_final:.3e}")
+            print(f"Final Volume: {(rho.T @ V).item():3e}")
+            print(f"Allowed Volume: {V_s:3e}")
+
+            results.append({
+                "p": p,
+                "Initial compliance": f_history[0],
+                "Final compliance": f_history[-1],
+                "Final compliance without penalized stiffness": C_final,
+                "Final Volume": (rho.T @ V).item(),
+                "f_history": f_history.copy(),
+            })
+        print(results)
+
+
+
 
 def bisect(rho_old, V_s, nabla_f, nabla_g):
     lam1 = 1e-10
@@ -281,9 +306,7 @@ def PlotStructure(X, IX, ne, neqn, bound, loads, D, stress):
         plt.axis('equal')
         plt.show(block=True)
 
-def PlotStructure_topo(X, IX, ne, neqn, bound, loads, D, stress, rho):
-        # Plot the deformed and undeformed structure
-
+def PlotStructure_topo(X, IX, ne, neqn, bound, loads, D, stress, rho, p, C_final, V):
         # Plot settings
         plt.figure(1)
         plt.clf()
@@ -291,10 +314,8 @@ def PlotStructure_topo(X, IX, ne, neqn, bound, loads, D, stress, rho):
         tol = 1e-5
         for e in range(ne):
             density = float(rho[e,0])
-
             if density < 1e-5:
-                continue  # Skjuler kun stangen i plottet
-
+                continue  # Hide low densities in plot
             xx = X[IX[e, 0:2].astype(int)-1, 0]
             yy = X[IX[e, 0:2].astype(int)-1, 1]
 
@@ -313,9 +334,10 @@ def PlotStructure_topo(X, IX, ne, neqn, bound, loads, D, stress, rho):
             plt.plot(xx_def, yy_def, colour, linewidth=density)
 
         legend_lines = [
-            Line2D([0], [0], color = 'blue', linestyle= '-', label = 'tension'),
-            Line2D([0], [0], color = 'red', linestyle= '-', label = 'compression'),
-            Line2D([0], [0], color = 'green', linestyle= '-', label = 'unloaded'),
+            Line2D([0], [0], color = 'blue', linestyle= '-', label = 'Tension'),
+            Line2D([0], [0], color = 'red', linestyle= '-', label = 'Compression'),
+            Line2D([0], [0], color = 'green', linestyle= '-', label = 'Unloaded'),
+            Line2D([0], [0], color = "none", label = f"$C$ = {C_final:.3e}"),
         ]
 
         plt.legend(handles = legend_lines, loc="upper right")
@@ -323,6 +345,9 @@ def PlotStructure_topo(X, IX, ne, neqn, bound, loads, D, stress, rho):
         # Plot supports and loads 
         Xnew, dsup = plotsupports(X, scale * D, neqn, bound)
         plotloads(loads, Xnew, dsup)
-        plt.axis('equal')
-        plt.show()
 
+        plt.title(f"Topology Optimization ($p={p:.2f}$)")
+        plt.gca().set_aspect("equal", adjustable="box")
+        plt.xlim(-0.10, 2.10)
+        plt.ylim(-0.18, 1.47)
+        plt.show()
