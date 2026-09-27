@@ -136,9 +136,6 @@ class Fea:
             })
         print(results)
 
-
-
-
 def bisect(rho_old, V_s, nabla_f, nabla_g):
     lam1 = 1e-10
     lam2 = 1e10
