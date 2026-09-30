@@ -37,6 +37,6 @@ Pfinal = 1;
 plotdof = 4;
 
 // % Newton-Raphson parameters (Exercise 3.1: P = 0.03 in 20 increments)
-nincr = 20;          % load increments
-imax = 100;          % max. equilibrium iterations per increment
-eps_stop = 1e-8;    % stop when ||R|| <= eps_stop * ||P_final||
+nincr = 20;        
+imax = 100;        
+eps_stop = 1e-8;   

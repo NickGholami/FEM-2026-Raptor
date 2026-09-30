@@ -39,7 +39,7 @@ class Fea:
         print(f'Number of DOF {neqn} Number of elements {ne}')
 
         # Initialize arrays
-        Kmatr = sps.csc_matrix((neqn, neqn)) # Stiffness matrix
+        Kmatr = sps.lil_matrix((neqn, neqn)) # Stiffness matrix
         P = np.zeros((neqn,1))           # Force vector
         D = np.zeros((neqn,1))           # Displacement vector
         R = np.zeros((neqn,1))           # Residual vector
@@ -59,33 +59,30 @@ class Fea:
         eps_stop = 1e-8
 
         # Newton Rhapson loop
-        for i in range(nincr):
+        for n in range(nincr):
             P = P + deltaP_vec
-            for iteration in range(int(self.i_max)):
+            for i in range(int(self.i_max)):
                 R_int = np.zeros((neqn, 1))
                 strain, stress, N, R_int = recover(mprop, X, IX, D, ne, strain, stress, N, R_int)
                 R = R_int - P
-                rhs_BC = enforce_rhs(- R, Kmatr, bound)
+                rhs_BC = enforce_rhs(R, Kmatr, bound)
                 if np.linalg.norm(rhs_BC) <= eps_stop * abs(Pfinal):
                     break
-                Kmatr = sps.csc_matrix((neqn, neqn))
+                Kmatr = sps.lil_matrix((neqn, neqn))
                 Kmatr = buildstiff(X, IX, ne, mprop, Kmatr, strain)
                 Kmatr = enforce_matrix(Kmatr, bound)
 
-                deltaD = solve_displacements(Kmatr, rhs_BC)    
+                deltaD = solve_displacements(Kmatr, -rhs_BC)    
                 D = D + deltaD
             else:
                 raise RuntimeError(f"Did not converge within max iterations")
 
             u_history.append(D[int(plotdof) - 1, 0])
             P_history.append(P[load_dof - 1, 0])
-        print(D)
 
         # Plot results
         PlotStructure(X, IX, ne, neqn, bound, loads, D, stress)  # Plot structure
         plot_comparison(X, mprop, u_history, P_history, nincr)
-
-
 
 def plot_comparison(X, mprop, u_history, P_history, nincr):
     L = np.linalg.norm(X[-1] - X[0])
