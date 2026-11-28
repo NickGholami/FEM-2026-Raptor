@@ -1,0 +1,45 @@
+/TITLE, PATCH TEST 1 - REGULAR MESH
+! File: patch1
+! Element type: PLANE42
+! No. of Nodes:       12
+! No. of Elements:       6
+/PREP7
+! Define element type: ET, type #, name
+ET,1,PLANE42,,,3
+! Define real constant (thickness) property: R, card #, value
+R,1,  1.00000000
+! Define material property: MP, property, card #, value
+MP,EX,1,  1.00000000
+MP,PRXY,1, 0.300000000
+! Define nodal coordinate: N, node #, x-coord, y-coord, z-coord
+N,       1,     0.00000000,     0.00000000, 0.
+N,       2,     0.00000000,     1.00000000, 0.
+N,       3,     0.00000000,     2.00000000, 0.
+N,       4,     1.00000000,     0.00000000, 0.
+N,       5,     1.00000000,     1.00000000, 0.
+N,       6,     1.00000000,     2.00000000, 0.
+N,       7,     2.00000000,     0.00000000, 0.
+N,       8,     2.00000000,     1.00000000, 0.
+N,       9,     2.00000000,     2.00000000, 0.
+N,      10,     3.00000000,     0.00000000, 0.
+N,      11,     3.00000000,     1.00000000, 0.
+N,      12,     3.00000000,     2.00000000, 0.
+! Define element connectivity: EN, element #, nodal list (counter-clockwise)
+EN,       1,       1,       4,       5,       2
+EN,       2,       2,       5,       6,       3
+EN,       3,       4,       7,       8,       5
+EN,       4,       5,       8,       9,       6
+EN,       5,       7,      10,      11,       8
+EN,       6,       8,      11,      12,       9
+! Define boundary support conditions: D, node #, dof label, value
+! Rollers on the whole left edge (UX = 0), middle-left node also fixed in y
+D,       1,UX,     0.000000000
+D,       2,UX,     0.000000000
+D,       3,UX,     0.000000000
+D,       2,UY,     0.000000000
+! Define nodal load conditions: F, node #, dof label, value
+! Consistent nodal forces for uniform traction sigma_x = 1 on the right edge (height 2, thickness 1)
+F,      10,FX,    0.500000000
+F,      11,FX,    1.000000000
+F,      12,FX,    0.500000000
+FINISH
